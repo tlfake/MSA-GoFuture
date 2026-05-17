@@ -1,0 +1,65 @@
+@startuml GoFuture_Task5_Tenant_Platform_C2
+!include ../shared/C4_Container.puml
+
+LAYOUT_TOP_DOWN()
+skinparam linetype ortho
+skinparam nodesep 55
+skinparam ranksep 60
+
+Person(partner_admin, "Partner Admin", "Управляет SSO, пользователями и настройками партнёра")
+Person(partner_user, "Partner User", "Операции, финансы, аналитика, поддержка")
+System_Ext(partner_idp, "Partner IdP", "OIDC / SAML SSO")
+
+System_Boundary(gofuture, "GoFuture Multi-Tenant Platform") {
+    Container(portal, "Partner Portal", "Web", "Self-service onboarding и управление tenant")
+    Container(api_gateway, "API Gateway / BFF", "Envoy/Nginx", "Проверяет токены, tenant context, quotas")
+
+    Container(iam_policy, "IAM and Policy Enforcement", "IdP + OPA/Zanzibar-like", "SSO, MFA, RBAC + ABAC, service accounts")
+    Container(registry, "Tenant Registry", "PostgreSQL", "tenant_id, region, isolation tier, feature flags, quotas, compliance")
+
+    Container_Boundary(control_plane, "Tenant control plane") {
+        Container(onboarding, "Onboarding Service", "Workflow service", "Создаёт tenant и запускает provisioning")
+        Container(provisioning, "Provisioning Engine", "Terraform / GitOps", "Namespace, DB/schema, keys, quotas, dashboards")
+        Container(config, "Feature and Config Service", "Config API", "Tenant-specific настройки и флаги")
+    }
+
+    Container_Boundary(data_plane, "Tenant-aware data plane") {
+        Container(services, "Domain Services", "Booking / Driver / Payments / Analytics", "Обрабатывают запросы с tenant context")
+        ContainerDb(tenant_data, "Tenant-isolated data stores", "PostgreSQL / ClickHouse / Redis", "Schema/DB/RLS per tenant, tenant KMS keys")
+        ContainerQueue(kafka, "Tenant-aware Kafka topics", "Kafka", "tenant_id и region_id в событиях")
+    }
+
+    Container(observability, "Tenant Observability", "Prometheus / Grafana / Loki / Alertmanager", "SLO, usage, cost, security events по tenant labels")
+    Container(audit, "Audit Log", "Append-only storage", "IAM, admin actions, data access, break-glass")
+}
+
+Rel_D(partner_admin, portal, "onboarding / admin")
+Rel_D(partner_user, api_gateway, "tenant API")
+Rel_R(partner_idp, iam_policy, "SSO federation")
+
+Rel_D(portal, onboarding, "create tenant")
+Rel_D(onboarding, registry, "tenant metadata")
+Rel_D(onboarding, provisioning, "provision resources")
+Rel_D(provisioning, data_plane, "DB/schema/Kafka/KMS")
+Rel_D(provisioning, observability, "dashboards/alerts")
+Rel_D(registry, config, "tenant config")
+Rel_D(registry, iam_policy, "roles and attributes")
+
+Rel_D(api_gateway, iam_policy, "authz")
+Rel_D(api_gateway, services, "tenant-scoped request")
+Rel_D(services, tenant_data, "tenant data")
+Rel_D(services, kafka, "tenant events")
+Rel_D(iam_policy, audit, "auth decisions")
+Rel_D(services, observability, "tenant metrics/logs")
+
+Lay_D(partner_admin, portal)
+Lay_D(portal, control_plane)
+Lay_D(control_plane, data_plane)
+Lay_D(partner_user, api_gateway)
+Lay_D(api_gateway, data_plane)
+Lay_R(api_gateway, iam_policy)
+Lay_D(data_plane, observability)
+
+SHOW_LEGEND()
+@enduml
+
