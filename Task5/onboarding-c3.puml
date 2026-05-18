@@ -1,0 +1,54 @@
+@startuml GoFuture_Task5_Onboarding_C3
+!include ../shared/C4_Component.puml
+
+LAYOUT_TOP_DOWN()
+skinparam linetype ortho
+skinparam nodesep 50
+skinparam ranksep 55
+
+System_Ext(partner_idp, "Partner IdP", "OIDC / SAML")
+
+Container_Boundary(onboarding_boundary, "Onboarding Service") {
+    Component(intake, "1. Intake API", "REST", "Принимает заявку: регион, tier, интеграции")
+    Component(validation, "2. Validation Worker", "Worker", "Проверяет документы, домены, compliance профиль")
+    Component(workflow, "3. Workflow Engine", "Temporal/Camunda-like", "Управляет состоянием onboarding")
+    Component(iam_step, "4. IAM Provisioning Step", "Adapter", "Создаёт realm, groups, roles, apps")
+    Component(data_step, "5. Data Provisioning Step", "Adapter", "Создаёт DB/schema, Kafka namespace, KMS key")
+    Component(config_step, "6. Config Provisioning Step", "Adapter", "Создаёт feature flags, тарифы, quotas")
+    Component(readiness, "7. Readiness Checks", "Worker", "Проверяет SSO, API, БД, мониторинг")
+}
+
+Container(registry, "Tenant Registry", "PostgreSQL", "tenant_id, status, region, isolation tier")
+Container(iam, "IAM / IdP", "OIDC/SAML", "SSO, MFA, RBAC")
+Container(iac, "Provisioning Engine", "Terraform / GitOps", "Инфраструктурные ресурсы")
+Container(observability, "Tenant Observability", "Grafana / Prometheus / Loki", "Дашборды, алерты, tenant labels")
+Container(audit, "Audit Log", "Append-only", "История onboarding и админских действий")
+
+Rel_D(intake, validation, "2. validate")
+Rel_D(validation, workflow, "3. approved")
+Rel_D(workflow, iam_step, "4. IAM")
+Rel_D(iam_step, data_step, "5. data")
+Rel_D(data_step, config_step, "6. config")
+Rel_D(config_step, readiness, "7. checks")
+
+Rel_R(workflow, registry, "")
+Rel_R(iam_step, iam, "")
+Rel_R(iam, partner_idp, "")
+Rel_R(data_step, iac, "")
+Rel_R(config_step, registry, "")
+Rel_R(readiness, observability, "")
+Rel_R(workflow, audit, "")
+
+Lay_D(intake, validation)
+Lay_D(validation, workflow)
+Lay_D(workflow, iam_step)
+Lay_D(iam_step, data_step)
+Lay_D(data_step, config_step)
+Lay_D(config_step, readiness)
+Lay_R(workflow, registry)
+Lay_R(iam_step, iam)
+Lay_R(data_step, iac)
+Lay_R(readiness, observability)
+
+SHOW_LEGEND()
+@enduml
